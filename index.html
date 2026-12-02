@@ -265,19 +265,20 @@ ctx.fillText("DELT",startX,baseY);
   function addPhoto(src,date){
     var item={id:++seq,date:date,name:nameFor(date,seq),blob:null,thumb:"",busy:true,saved:false};
     try{ item.thumb=thumbOf(src); }catch(e){ console.warn("thumb failed",e); }
-    photos.push(item); sel=photos.length-1; unsaved++; refresh(true);
+    photos.push(item); sel=photos.length-1; unsaved++; pending++; armPill(); refresh(true);
     chain=chain.then(function(){
       return new Promise(function(res){
+        function done(){ pending--; if(pending<=0){ pending=0; pillBusy=false; clearTimeout(pillTimer); } setPill(); res(); }
         setTimeout(function(){
           var c;
-          try{ c=stampCanvas(src,date); }catch(e){ console.error("stamp failed"); toast("تعذّر معالجة الصورة."); var j=photos.indexOf(item); if(j>=0)photos.splice(j,1); refresh(); res(); return; }
+          try{ c=stampCanvas(src,date); }catch(e){ console.error("stamp failed"); toast("تعذّر معالجة الصورة."); var j=photos.indexOf(item); if(j>=0)photos.splice(j,1); refresh(); done(); return; }
           if(src.close) try{src.close();}catch(e){}
           item.thumb=thumbOf(c);
           c.toBlob(function(b){
             c.width=c.height=1;
             if(!b){ toast("تعذّر إنشاء الصورة، جرّب مرة تانية."); var i=photos.indexOf(item); if(i>=0) photos.splice(i,1); }
             else { item.blob=b; item.busy=false; autoSave(item); }
-            refresh(); res();
+            refresh(); done();
           },"image/jpeg",QUALITY);
         },0);
       });
@@ -317,9 +318,15 @@ ctx.fillText("DELT",startX,baseY);
     var b=$("badge"); b.textContent=photos.length; b.classList.toggle("on",photos.length>0);
     setPill();
   }
+  // The "capturing" pill appears only when background stamping is still working ~1s after a tap; an instant capture never shows it.
+  var pillBusy=false, pillTimer=null;
+  function armPill(){
+    clearTimeout(pillTimer);
+    pillTimer=setTimeout(function(){ if(pending>0){ pillBusy=true; setPill(); } },1000);
+  }
   function setPill(){
     var pl=$("pill");
-    if(pending>0){ pl.textContent="جاري التصوير…"; pl.classList.add("on"); }
+    if(pillBusy&&pending>0){ pl.textContent="جاري التصوير…"; pl.classList.add("on"); }
     else { pl.textContent="اتصوّر "+photos.length; pl.classList.toggle("on",photos.length>0); }
   }
 
@@ -394,14 +401,16 @@ ctx.fillText("DELT",startX,baseY);
   $("lastp").addEventListener("click",function(){ showSheet("photoSheet"); });
   document.querySelectorAll("[data-close]").forEach(function(b){ b.addEventListener("click",function(){ if(guards>0) history.back(); else hideSheet(); }); });
 
-  // ---- Live viewfinder: opens on launch, stream stays open, still photos at sensor max
-  var tpBad=false, stream=null, facing="environment", imgCap=null, maxOpts=null, capsFor=null;
-  function stopStream(){ tpBad=false; if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; } imgCap=null; maxOpts=null; }
+  // ---- Live viewfinder: opens on launch, stream stays open, photos are frames frozen from the live track
+  var stream=null, facing="environment";
+  function stopStream(){ if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; } }
   function showPerm(txt){ $("permTxt").textContent=txt; $("perm").classList.add("on"); }
+  function logTrack(t){ try{ var s=t.getSettings(); console.log("track settings:",s.width+"x"+s.height+" @ "+(s.frameRate||"?")+"fps",JSON.stringify(s)); }catch(e){} }
   function startLive(){
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ showPerm("المتصفح ده مش بيدعم التصوير المباشر. افتح التطبيق من Chrome."); return; }
     stopStream();
-    var vc={facingMode:{ideal:facing},width:{ideal:4096},height:{ideal:3072}};
+    // Ask for the sharpest preview the device will give: stills come from this live track.
+    var vc={facingMode:{ideal:facing},width:{ideal:3840,max:7680},height:{ideal:2160,max:4320}};
     navigator.mediaDevices.getUserMedia({video:vc,audio:false})
     .catch(function(err){
       if(err&&(err.name==="OverconstrainedError"||err.name==="NotReadableError")) return navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing}},audio:false});
@@ -409,52 +418,36 @@ ctx.fillText("DELT",startX,baseY);
     })
     .then(function(st){
       stream=st; var v=$("vid"); v.srcObject=st; v.play().catch(function(){});
-      try{ if(window.ImageCapture){ imgCap=new ImageCapture(st.getVideoTracks()[0]);
-        imgCap.getPhotoCapabilities().then(function(caps){
-          var o={fillLightMode:"off"}; if(caps&&caps.imageWidth&&caps.imageWidth.max){ o.imageWidth=caps.imageWidth.max; o.imageHeight=caps.imageHeight.max; }
-          if(!caps||!caps.fillLightMode||caps.fillLightMode.indexOf("off")<0) delete o.fillLightMode;
-          maxOpts=o;
-        }).catch(function(){ maxOpts={}; }); } }catch(e){ imgCap=null; }
+      var t=st.getVideoTracks()[0]; logTrack(t);
+      // If the track can go sharper than what we got, nudge it up (ideal only, never exact, so it cannot break the stream).
+      try{
+        var caps=t.getCapabilities&&t.getCapabilities(), cur=t.getSettings&&t.getSettings();
+        if(caps&&caps.width&&caps.height&&cur&&cur.width){
+          var tw=Math.min(caps.width.max||cur.width,7680), th=Math.min(caps.height.max||cur.height,4320);
+          if(tw>cur.width||th>cur.height){
+            t.applyConstraints({width:{ideal:tw},height:{ideal:th}}).then(function(){ logTrack(t); }).catch(function(e){ console.warn("applyConstraints (raise resolution) failed, keeping current",e); });
+          }
+        }
+      }catch(e){}
       $("perm").classList.remove("on");
     }).catch(function(err){
       var n=err&&err.name?err.name:"";
       showPerm(n==="NotAllowedError"?"التصوير محتاج إذن. اضغط ابدأ ووافق، ولو اتمنع افتح إعدادات الموقع من Chrome وفعّل الإذن.":"التصوير مش متاح دلوقتي ("+(n||"خطأ")+"). اقفل أي تطبيق تاني بيستخدمه وجرّب تاني.");
     });
   }
-  function frameFallback(){
-    var v=$("vid"); if(!v.videoWidth) return Promise.reject();
-    var c=document.createElement("canvas"); c.width=v.videoWidth; c.height=v.videoHeight;
-    c.getContext("2d").drawImage(v,0,0);
-    return Promise.resolve(c);
-  }
-  function withTimeout(p,ms){
-    return new Promise(function(res,rej){
-      var t=setTimeout(function(){ rej(new Error("timeout")); },ms);
-      p.then(function(v){ clearTimeout(t); res(v); },function(e){ clearTimeout(t); rej(e); });
-    });
-  }
-  // takePhoto can hang forever on some phones (Samsung high-megapixel sensors), so every step has a time limit and the video frame is the last resort.
-  function takeStill(){
-    var ic=imgCap;
-    if(ic&&ic.takePhoto&&!tpBad){
-      return withTimeout(ic.takePhoto(maxOpts||{}),5000)
-        .catch(function(e){ console.warn("takePhoto(max) failed",e); return withTimeout(ic.takePhoto(),3000); })
-        .then(function(blob){ return withTimeout(createImageBitmap(blob),6000); })
-        .catch(function(e){ console.warn("takePhoto path failed, using video frame from now on",e); tpBad=true; return frameFallback(); });
-    }
-    return frameFallback();
-  }
-  // Every tap is accepted immediately (no lock); takePhoto calls queue inside the browser.
+  // Capture is a synchronous freeze of the current live frame, straight in the tap: every tap grabs its own
+  // frame in milliseconds, and stamping + JPEG encoding carry on one at a time in the background (addPhoto).
   $("shot").addEventListener("click",function(){
     if(!stream||$("perm").classList.contains("on")) return;
+    var v=$("vid");
+    if(!v.videoWidth||!v.videoHeight){ toast("الكاميرا لسه بتجهز، جرّب تاني."); return; }
     var d=new Date(), L=$("app"), s=$("shot");
     L.classList.add("flash"); setTimeout(function(){L.classList.remove("flash");},110);
     s.classList.remove("pop"); void s.offsetWidth; s.classList.add("pop");
     if(navigator.vibrate) try{navigator.vibrate(12);}catch(e){}
-    pending++; setPill();
-    takeStill().then(function(src){ addPhoto(src,d); })
-      .catch(function(e){ console.error("capture failed",e); toast("تعذّر التقاط الصورة ("+((e&&e.message)||(e&&e.name)||"خطأ")+")"); })
-      .then(function(){ pending--; setPill(); });
+    var c=document.createElement("canvas"); c.width=v.videoWidth; c.height=v.videoHeight;
+    try{ c.getContext("2d").drawImage(v,0,0); }catch(e){ console.error("capture failed",e); toast("تعذّر التقاط الصورة، جرّب تاني."); return; }
+    addPhoto(c,d);
   });
   $("flip").addEventListener("click",function(){ facing=(facing==="environment")?"user":"environment"; startLive(); });
   $("permBtn").addEventListener("click",startLive);
