@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>تصوير الموقع</title>
+<meta name="theme-color" content="#1f2a8a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="تصوير الموقع">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#f3f1ec; --surface:#fff; --text:#1d2433; --muted:#667085; --line:#d9d6cd;
+  --brand:#1f2a8a; --brand-text:#fff; --accent:#d62839;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#14161d; --surface:#1e212b; --text:#eceef4; --muted:#9aa1b3; --line:#343846;
+    --brand:#5b6cff; --brand-text:#fff; --accent:#ff5c6c; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14161d; --surface:#1e212b; --text:#eceef4; --muted:#9aa1b3; --line:#343846;
+  --brand:#5b6cff; --brand-text:#fff; --accent:#ff5c6c; color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.5}
+main{max-width:560px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:22px;margin:4px 0 4px}
+p.sub{margin:0 0 16px;color:var(--muted);font-size:14px}
+.cam{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:20px;border-radius:14px;background:var(--brand);color:var(--brand-text);font-size:20px;font-weight:700;cursor:pointer;border:0}
+.cam:active{transform:scale(.99)}
+.cam svg{width:28px;height:28px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+details{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0 14px}
+summary{padding:14px 0;font-weight:600;cursor:pointer}
+.fields{padding-bottom:14px;display:grid;gap:10px}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:3px}
+input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font-size:16px;direction:ltr;text-align:left}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1;min-width:120px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:15px;font-weight:600;cursor:pointer;text-align:center}
+.btn.primary{background:var(--brand);color:var(--brand-text);border-color:transparent}
+#out{margin-top:18px;display:none}
+#out img{width:100%;border-radius:10px;border:1px solid var(--line);display:block;-webkit-touch-callout:default}
+.hint{font-size:13px;color:var(--muted);margin:8px 0 12px}
+#msg{font-size:13px;color:var(--accent);margin-top:8px;min-height:18px}
+.logo-prev{height:44px;width:44px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px}
+#live{position:fixed;inset:0;z-index:50;background:#000;display:none;flex-direction:column}
+#live.on{display:flex}
+#live video{flex:1;width:100%;min-height:0;object-fit:cover;background:#000}
+#live .bar{display:flex;align-items:center;justify-content:space-between;padding:16px 24px calc(16px + env(safe-area-inset-bottom,0px));background:#000}
+#live .shot{width:72px;height:72px;border-radius:50%;border:5px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000;cursor:pointer}
+#live .x{color:#fff;background:none;border:1px solid #666;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer;min-width:84px}
+</style>
+</head>
+<body>
+<main>
+  <h1>تصوير الموقع بالبيانات</h1>
+  <p class="sub">صوّر بالكاميرا والتاريخ والمشروع واللوجو يتكتبوا على الصورة تلقائي.</p>
+
+  <label class="cam" for="cam">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+صوّر
+  </label>
+  <input id="cam" type="file" accept="image/*" capture="environment">
+  <label class="btn" for="gallery" style="display:block;margin-top:10px">لو الكاميرا مفتحتش: اختار صورة من الجهاز</label>
+  <input id="gallery" type="file" accept="image/*">
+  <button class="btn" id="liveBtn" type="button" style="display:block;width:100%;margin-top:10px">كاميرا مباشرة داخل الصفحة</button>
+
+  <details>
+    <summary>البيانات المكتوبة على الصورة</summary>
+    <div class="fields">
+      <div><label for="f_eng">اسم المهندس</label><input type="text" id="f_eng" data-k="eng"></div>
+      <div><label for="f_proj">المشروع</label><input type="text" id="f_proj" data-k="proj"></div>
+      <div><label for="f_con">الاستشاري</label><input type="text" id="f_con" data-k="con"></div>
+      <div><label for="f_extra">سطر إضافي (اسم المدير مثلًا)</label><input type="text" id="f_extra" data-k="extra"></div>
+      <div>
+        <label>اللوجو (فوق يمين الصورة)</label>
+        <div class="row" style="align-items:center">
+          <img id="logoPrev" class="logo-prev" alt="">
+          <label class="btn" for="logoFile" style="margin:0">اختيار لوجو</label>
+          <button class="btn" id="logoReset" type="button">اللوجو الافتراضي</button>
+        </div>
+        <input id="logoFile" type="file" accept="image/*">
+      </div>
+    </div>
+  </details>
+
+  <div id="msg" role="status"></div>
+
+  <section id="out">
+    <img id="result" alt="الصورة بعد إضافة البيانات">
+    <p class="hint">اضغط مطوّلًا على الصورة واختار حفظ، أو استخدم زر المشاركة.</p>
+    <div class="row">
+      <button class="btn primary" id="share" type="button">مشاركة / حفظ</button>
+      <button class="btn" id="dl" type="button">تحميل</button>
+      <label class="btn" for="cam">صورة جديدة</label>
+    </div>
+  </section>
+</main>
+
+<div id="live" role="dialog" aria-label="الكاميرا">
+  <video id="vid" playsinline muted autoplay></video>
+  <div class="bar">
+    <button class="x" id="liveClose" type="button">إغلاق</button>
+    <button class="shot" id="liveShot" type="button" aria-label="التقاط"></button>
+    <button class="x" id="liveFlip" type="button">قلب</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  var DEFAULTS={eng:"Mohamed Othman",proj:"Pyraloop LLC abo khalifa",con:"Delta Contracting",extra:"Eng Ali Hamdy Ali"};
+  var cfg=Object.assign({},DEFAULTS);
+  var logoImg=null, logoData=null;
+  var srcImg=null, lastBlob=null, stamp=null;
+
+  function load(){
+    try{
+      var s=localStorage.getItem("stampCfg"); if(s) Object.assign(cfg,JSON.parse(s));
+      logoData=localStorage.getItem("stampLogo")||null;
+    }catch(e){}
+  }
+  function save(){
+    try{ localStorage.setItem("stampCfg",JSON.stringify(cfg)); }catch(e){}
+  }
+  function saveLogo(){
+    try{
+      if(logoData) localStorage.setItem("stampLogo",logoData); else localStorage.removeItem("stampLogo");
+    }catch(e){}
+  }
+  var $=function(id){return document.getElementById(id)};
+  var msg=$("msg");
+
+  load();
+  document.querySelectorAll("input[data-k]").forEach(function(el){
+    el.value=cfg[el.dataset.k]||"";
+    el.addEventListener("input",function(){
+      cfg[el.dataset.k]=el.value; save(); if(srcImg) render();
+    });
+  });
+
+  function setLogo(url){
+    logoData=url;
+    if(url){
+      var i=new Image(); i.onload=function(){logoImg=i; $("logoPrev").src=url; if(srcImg) render();}; i.src=url;
+    } else {
+      logoImg=null; $("logoPrev").src=defaultLogoURL(); if(srcImg) render();
+    }
+  }
+
+  // Default logo drawn on a small canvas
+  function drawDefaultLogo(ctx,x,y,s){
+    ctx.save();
+    ctx.textAlign="center"; ctx.textBaseline="alphabetic";
+    var navy="#1f2a8a", red="#d62839";
+    ctx.fillStyle=navy;
+    ctx.font="900 "+(s*0.24)+"px Arial, Helvetica, sans-serif";
+    var wDelt=ctx.measureText("DELT").width;
+    var tri=s*0.2, total=wDelt+tri;
+    var startX=x+s/2-total/2, baseY=y+s*0.45;
+    ctx.textAlign="left";
+ctx.fillText("DELT",startX,baseY);
+    ctx.strokeStyle=red; ctx.lineWidth=s*0.035; ctx.lineJoin="round";
+    var tx=startX+wDelt+s*0.01;
+    ctx.beginPath(); ctx.moveTo(tx,baseY); ctx.lineTo(tx+tri*0.5,baseY-s*0.2); ctx.lineTo(tx+tri,baseY); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx+tri*0.22,baseY-s*0.05); ctx.lineTo(tx+tri*0.5,baseY-s*0.14); ctx.lineTo(tx+tri*0.78,baseY-s*0.05); ctx.stroke();
+    ctx.fillStyle=navy; ctx.textAlign="center";
+    ctx.font="600 "+(s*0.085)+"px Arial, Helvetica, sans-serif";
+    if("letterSpacing" in ctx) ctx.letterSpacing=(s*0.012)+"px";
+    ctx.fillText("Contracting",x+s/2,y+s*0.58);
+    if("letterSpacing" in ctx) ctx.letterSpacing="0px";
+    ctx.font="500 "+(s*0.055)+"px Arial, Helvetica, sans-serif";
+    ctx.fillStyle="#555";
+    ctx.fillText("Eng. Ali Hamdy & Co.",x+s/2,y+s*0.69);
+    ctx.restore();
+  }
+  function defaultLogoURL(){
+    var c=document.createElement("canvas"); c.width=c.height=240;
+    var g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,240,240);
+    drawDefaultLogo(g,0,0,240); return c.toDataURL("image/png");
+  }
+
+  function pad(n){return n<10?"0"+n:""+n}
+  function fmt(d){
+    return pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear()+" "+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+  }
+
+  function render(){
+    var MAX=3000, w=(srcImg.naturalWidth||srcImg.width), h=(srcImg.naturalHeight||srcImg.height);
+    var k=Math.min(1,MAX/Math.max(w,h)); w=Math.round(w*k); h=Math.round(h*k);
+    var c=document.createElement("canvas"); c.width=w; c.height=h;
+    var ctx=c.getContext("2d");
+    ctx.drawImage(srcImg,0,0,w,h);
+
+    var base=Math.min(w,h);
+    // Logo box (top-right, white square)
+    var bs=base*0.174;
+    ctx.fillStyle="#fff"; ctx.fillRect(w-bs,0,bs,bs);
+    var p=bs*0.06;
+    if(logoImg){
+      var r=Math.min((bs-2*p)/logoImg.width,(bs-2*p)/logoImg.height);
+      var lw=logoImg.width*r, lh=logoImg.height*r;
+      ctx.drawImage(logoImg,w-bs+(bs-lw)/2,(bs-lh)/2,lw,lh);
+    } else {
+      drawDefaultLogo(ctx,w-bs,0,bs);
+    }
+
+    // Text block (bottom-left)
+    var fs=base*0.04, lh2=fs*1.32, m=fs*0.3;
+    var lines=[fmt(stamp)];
+    if(cfg.eng) lines.push("Eng : "+cfg.eng);
+    if(cfg.proj) lines.push("Project : "+cfg.proj);
+    if(cfg.con) lines.push("Consultant : "+cfg.con);
+    if(cfg.extra) lines.push(cfg.extra);
+    ctx.font="500 "+fs+"px Roboto, Arial, Helvetica, sans-serif";
+    ctx.textAlign="left"; ctx.textBaseline="alphabetic"; ctx.direction="ltr";
+    ctx.fillStyle="#fff";
+    ctx.shadowColor="rgba(0,0,0,.75)"; ctx.shadowBlur=fs*0.14; ctx.shadowOffsetX=fs*0.03; ctx.shadowOffsetY=fs*0.03;
+    var y=h-m-fs*0.25-(lines.length-1)*lh2;
+    lines.forEach(function(t,i){ ctx.fillText(t,m,y+i*lh2); });
+    ctx.shadowColor="transparent";
+
+    c.toBlob(function(b){
+      if(!b){msg.textContent="تعذّر إنشاء الصورة، جرّب مرة تانية.";return;}
+      lastBlob=b;
+      var old=$("result").src; $("result").src=URL.createObjectURL(b);
+      if(old&&old.indexOf("blob:")===0) URL.revokeObjectURL(old);
+      $("out").style.display="block";
+    },"image/jpeg",0.92);
+  }
+
+  function onPick(e){
+    var f=e.target.files&&e.target.files[0]; if(!f) return;
+    msg.textContent="";
+    stamp=new Date();
+    var url=URL.createObjectURL(f), im=new Image();
+    im.onload=function(){ srcImg=im; render(); $("out").scrollIntoView({behavior:"smooth"}); e.target.value=""; };
+    im.onerror=function(){ msg.textContent="الصورة دي مش مقروءة، جرّب تصوّر تاني."; };
+    im.src=url;
+  }
+  $("cam").addEventListener("change",onPick);
+  $("gallery").addEventListener("change",onPick);
+
+  $("logoFile").addEventListener("change",function(e){
+    var f=e.target.files&&e.target.files[0]; if(!f) return;
+    var im=new Image(), u=URL.createObjectURL(f);
+im.onload=function(){
+      var m=500, k=Math.min(1,m/Math.max(im.width,im.height));
+      var c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+      var g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height);
+      var d=c.toDataURL("image/jpeg",0.9); saveLogo_(d); URL.revokeObjectURL(u); e.target.value="";
+    };
+    im.src=u;
+  });
+  function saveLogo_(d){ setLogo(d); saveLogo(); }
+  $("logoReset").addEventListener("click",function(){ setLogo(null); saveLogo(); });
+
+  $("share").addEventListener("click",function(){
+    if(!lastBlob) return;
+    var name="site-"+Date.now()+".jpg";
+    var file=new File([lastBlob],name,{type:"image/jpeg"});
+    try{
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        navigator.share({files:[file]}).catch(function(){});
+        return;
+      }
+    }catch(e){}
+    msg.textContent="المشاركة مش متاحة هنا. اضغط مطوّلًا على الصورة واختار حفظ.";
+  });
+
+  $("dl").addEventListener("click",function(){
+    if(!lastBlob) return;
+    var u=URL.createObjectURL(lastBlob), a=document.createElement("a");
+    a.href=u; a.download="site-"+Date.now()+".jpg"; a.style.display="none";
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(u); },4000);
+  });
+
+  // Live camera
+  var stream=null, facing="environment";
+  function stopLive(){
+    if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
+    $("live").classList.remove("on");
+  }
+  function startLive(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+      msg.textContent="المتصفح ده مش بيدعم الكاميرا المباشرة. افتح الصفحة من رابط HTTPS في Chrome.";return;
+    }
+    if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}},audio:false})
+    .then(function(st){
+      stream=st; var v=$("vid"); v.srcObject=st; v.play().catch(function(){});
+      $("live").classList.add("on"); msg.textContent="";
+    }).catch(function(err){
+      msg.textContent="الكاميرا مش متاحة ("+(err&&err.name?err.name:"خطأ")+"). اسمح بإذن الكاميرا من إعدادات المتصفح، أو استخدم زر اختيار صورة.";
+    });
+  }
+  $("liveBtn").addEventListener("click",startLive);
+  $("liveClose").addEventListener("click",stopLive);
+  $("liveFlip").addEventListener("click",function(){ facing=(facing==="environment")?"user":"environment"; startLive(); });
+  $("liveShot").addEventListener("click",function(){
+    var v=$("vid"); if(!v.videoWidth) return;
+    var c=document.createElement("canvas"); c.width=v.videoWidth; c.height=v.videoHeight;
+    c.getContext("2d").drawImage(v,0,0);
+    stamp=new Date(); srcImg=c; stopLive(); render();
+    $("out").scrollIntoView({behavior:"smooth"});
+  });
+
+  setLogo(logoData);
+})();
+</script>
+<script>
+if("serviceWorker" in navigator && /^https?:$/.test(location.protocol)){
+  window.addEventListener("load",function(){ try{ navigator.serviceWorker.register("sw.js").catch(function(){}); }catch(e){} });
+}
+</script>
+</body>
+</html>
