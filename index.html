@@ -49,8 +49,22 @@ input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);borde
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .btn{flex:1;min-width:120px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:15px;font-weight:600;cursor:pointer;text-align:center}
 .btn.primary{background:var(--brand);color:var(--brand-text);border-color:transparent}
+
 #out{margin-top:18px;display:none}
-#out img{width:100%;border-radius:10px;border:1px solid var(--line);display:block;-webkit-touch-callout:default}
+#big{width:100%;border-radius:10px;border:1px solid var(--line);display:block}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.card{position:relative;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.card.sel{border-color:var(--brand)}
+.card img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block}
+.card .n{position:absolute;top:4px;right:4px;background:rgba(0,0,0,.65);color:#fff;border-radius:10px;font-size:12px;padding:1px 7px}
+.card .acts{display:flex}
+.card .acts button{flex:1;border:0;border-top:1px solid var(--line);background:var(--surface);color:var(--text);padding:9px 0;font-size:13px;font-weight:600;cursor:pointer}
+.card .acts button+button{border-right:1px solid var(--line);color:var(--accent)}
+.card.busy::after{content:"...";position:absolute;inset:0;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;font-size:28px}
+#live .info{position:absolute;top:10px;left:0;right:0;text-align:center;color:#fff;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
+#live .lastp{width:56px;height:56px;border-radius:10px;border:2px solid #666;object-fit:cover;background:#222;visibility:hidden}
+#live.flash video{opacity:.3}
+#live .x.done{background:var(--brand);border-color:transparent;font-weight:700}
 .hint{font-size:13px;color:var(--muted);margin:8px 0 12px}
 #msg{font-size:13px;color:var(--accent);margin-top:8px;min-height:18px}
 .logo-prev{height:44px;width:44px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px}
@@ -73,7 +87,7 @@ input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);borde
   </label>
   <input id="cam" type="file" accept="image/*" capture="environment">
   <label class="btn" for="gallery" style="display:block;margin-top:10px">لو الكاميرا مفتحتش: اختار صورة من الجهاز</label>
-  <input id="gallery" type="file" accept="image/*">
+  <input id="gallery" type="file" accept="image/*" multiple>
   <button class="btn" id="liveBtn" type="button" style="display:block;width:100%;margin-top:10px">كاميرا مباشرة داخل الصفحة</button>
 
   <details>
@@ -98,21 +112,29 @@ input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);borde
   <div id="msg" role="status"></div>
 
   <section id="out">
-    <img id="result" alt="الصورة بعد إضافة البيانات">
-    <p class="hint">اضغط مطوّلًا على الصورة واختار حفظ، أو استخدم زر المشاركة.</p>
+    <img id="big" alt="الصورة بعد إضافة البيانات">
+    <div class="grid" id="grid"></div>
+    <p class="hint" id="count"></p>
     <div class="row">
-      <button class="btn primary" id="share" type="button">مشاركة / حفظ</button>
+      <button class="btn primary" id="dlAll" type="button">تحميل الكل</button>
       <button class="btn" id="dl" type="button">تحميل</button>
-      <label class="btn" for="cam">صورة جديدة</label>
+      <button class="btn" id="share" type="button">مشاركة / حفظ</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="liveBtn2" type="button">كاميرا (صورة تانية)</button>
+      <label class="btn" for="cam">صورة بكاميرا الجهاز</label>
+      <button class="btn" id="clearAll" type="button">مسح الكل</button>
     </div>
   </section>
 </main>
 
 <div id="live" role="dialog" aria-label="الكاميرا">
+  <div class="info" id="liveInfo"></div>
   <video id="vid" playsinline muted autoplay></video>
   <div class="bar">
-    <button class="x" id="liveClose" type="button">إغلاق</button>
+    <button class="x done" id="liveClose" type="button">تم</button>
     <button class="shot" id="liveShot" type="button" aria-label="التقاط"></button>
+    <img class="lastp" id="lastp" alt="">
     <button class="x" id="liveFlip" type="button">قلب</button>
   </div>
 </div>
@@ -122,7 +144,7 @@ input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);borde
   var DEFAULTS={eng:"Mohamed Othman",proj:"Pyraloop LLC abo khalifa",con:"Delta Contracting",extra:"Eng Ali Hamdy Ali"};
   var cfg=Object.assign({},DEFAULTS);
   var logoImg=null, logoData=null;
-  var srcImg=null, lastBlob=null, stamp=null;
+  
 
   function load(){
     try{
@@ -145,16 +167,16 @@ input[type=text]{width:100%;padding:11px 12px;border:1px solid var(--line);borde
   document.querySelectorAll("input[data-k]").forEach(function(el){
     el.value=cfg[el.dataset.k]||"";
     el.addEventListener("input",function(){
-      cfg[el.dataset.k]=el.value; save(); if(srcImg) render();
+      cfg[el.dataset.k]=el.value; save();
     });
   });
 
   function setLogo(url){
     logoData=url;
     if(url){
-      var i=new Image(); i.onload=function(){logoImg=i; $("logoPrev").src=url; if(srcImg) render();}; i.src=url;
+      var i=new Image(); i.onload=function(){logoImg=i; $("logoPrev").src=url; }; i.src=url;
     } else {
-      logoImg=null; $("logoPrev").src=defaultLogoURL(); if(srcImg) render();
+      logoImg=null; $("logoPrev").src=defaultLogoURL(); 
     }
   }
 
@@ -195,15 +217,17 @@ ctx.fillText("DELT",startX,baseY);
     return pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear()+" "+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
   }
 
-  function render(){
-    var MAX=3000, w=(srcImg.naturalWidth||srcImg.width), h=(srcImg.naturalHeight||srcImg.height);
-    var k=Math.min(1,MAX/Math.max(w,h)); w=Math.round(w*k); h=Math.round(h*k);
+  var MAXSIDE=8000, QUALITY=0.95;
+  var photos=[], sel=-1, seq=0, chain=Promise.resolve();
+
+  function stampCanvas(src,date){
+    var w=src.naturalWidth||src.videoWidth||src.width, h=src.naturalHeight||src.videoHeight||src.height;
+    var k=Math.min(1,MAXSIDE/Math.max(w,h)); w=Math.round(w*k); h=Math.round(h*k);
     var c=document.createElement("canvas"); c.width=w; c.height=h;
     var ctx=c.getContext("2d");
-    ctx.drawImage(srcImg,0,0,w,h);
-
+    ctx.imageSmoothingQuality="high";
+    ctx.drawImage(src,0,0,w,h);
     var base=Math.min(w,h);
-    // Logo box (top-right, white square)
     var bs=base*0.174;
     ctx.fillStyle="#fff"; ctx.fillRect(w-bs,0,bs,bs);
     var p=bs*0.06;
@@ -214,10 +238,8 @@ ctx.fillText("DELT",startX,baseY);
     } else {
       drawDefaultLogo(ctx,w-bs,0,bs);
     }
-
-    // Text block (bottom-left)
     var fs=base*0.04, lh2=fs*1.32, m=fs*0.3;
-    var lines=[fmt(stamp)];
+    var lines=[fmt(date)];
     if(cfg.eng) lines.push("Eng : "+cfg.eng);
     if(cfg.proj) lines.push("Project : "+cfg.proj);
     if(cfg.con) lines.push("Consultant : "+cfg.con);
@@ -229,24 +251,107 @@ ctx.fillText("DELT",startX,baseY);
     var y=h-m-fs*0.25-(lines.length-1)*lh2;
     lines.forEach(function(t,i){ ctx.fillText(t,m,y+i*lh2); });
     ctx.shadowColor="transparent";
-
-    c.toBlob(function(b){
-      if(!b){msg.textContent="تعذّر إنشاء الصورة، جرّب مرة تانية.";return;}
-      lastBlob=b;
-      var old=$("result").src; $("result").src=URL.createObjectURL(b);
-      if(old&&old.indexOf("blob:")===0) URL.revokeObjectURL(old);
-      $("out").style.display="block";
-    },"image/jpeg",0.92);
+    return c;
+  }
+  function thumbOf(c){
+    var t=document.createElement("canvas"), k=360/Math.max(c.width,c.height);
+    t.width=Math.round(c.width*k); t.height=Math.round(c.height*k);
+    t.getContext("2d").drawImage(c,0,0,t.width,t.height);
+    return t.toDataURL("image/jpeg",0.8);
+  }
+  function two(n){return n<10?"0"+n:""+n}
+  function nameFor(d,i){
+    return "site-"+d.getFullYear()+two(d.getMonth()+1)+two(d.getDate())+"-"+two(d.getHours())+two(d.getMinutes())+two(d.getSeconds())+"-"+i+".jpg";
+  }
+  // src: ImageBitmap | canvas | image. Stamp once, encode once, free memory.
+  function addPhoto(src,date){
+    var item={id:++seq,date:date,name:nameFor(date,seq),blob:null,thumb:"",busy:true};
+    photos.push(item); sel=photos.length-1; refresh();
+    chain=chain.then(function(){
+      return new Promise(function(res){
+        setTimeout(function(){
+          var c;
+          try{ c=stampCanvas(src,date); }catch(e){ msg.textContent="تعذّر معالجة الصورة."; photos.splice(photos.indexOf(item),1); refresh(); res(); return; }
+          if(src.close) try{src.close();}catch(e){}
+          item.thumb=thumbOf(c);
+          c.toBlob(function(b){
+            c.width=c.height=1;
+            if(!b){ msg.textContent="تعذّر إنشاء الصورة، جرّب مرة تانية."; var i=photos.indexOf(item); if(i>=0) photos.splice(i,1); }
+            else { item.blob=b; item.busy=false; }
+            refresh(); res();
+          },"image/jpeg",QUALITY);
+        },0);
+      });
+    });
+  }
+  function refresh(){
+    var out=$("out"), g=$("grid");
+    out.style.display=photos.length?"block":"none";
+    g.innerHTML="";
+    photos.forEach(function(p,i){
+      var d=document.createElement("div"); d.className="card"+(i===sel?" sel":"")+(p.busy?" busy":"");
+      var im=document.createElement("img"); im.src=p.thumb||"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="; im.alt="";
+      im.addEventListener("click",function(){ sel=i; refresh(); });
+      var n=document.createElement("span"); n.className="n"; n.textContent=(i+1);
+      var ac=document.createElement("div"); ac.className="acts";
+      var b1=document.createElement("button"); b1.type="button"; b1.textContent="تحميل"; b1.addEventListener("click",function(){ dlOne(p); });
+      var b2=document.createElement("button"); b2.type="button"; b2.textContent="حذف"; b2.addEventListener("click",function(){ var k=photos.indexOf(p); photos.splice(k,1); if(sel>=photos.length) sel=photos.length-1; refresh(); });
+      ac.appendChild(b1); ac.appendChild(b2);
+      d.appendChild(im); d.appendChild(n); d.appendChild(ac); g.appendChild(d);
+    });
+    var cur=photos[sel];
+    if(cur&&cur.blob){
+      if(cur.url==null) cur.url=URL.createObjectURL(cur.blob);
+      if($("big").getAttribute("src")!==cur.url) $("big").src=cur.url;
+    }
+    $("big").style.display=(cur&&cur.blob)?"block":"none";
+    $("count").textContent="عدد الصور: "+photos.length+" (كلها بنفس البيانات)";
+    var lp=$("lastp"); if(photos.length&&photos[photos.length-1].thumb){ lp.src=photos[photos.length-1].thumb; lp.style.visibility="visible"; } else lp.style.visibility="hidden";
+    $("liveInfo").textContent=photos.length?("اتصوّر "+photos.length):"";
+    $("liveClose").textContent=photos.length?("تم ("+photos.length+")"):"تم";
   }
 
+  function dlOne(p){
+    if(!p||!p.blob) return;
+    var u=URL.createObjectURL(p.blob), a=document.createElement("a");
+    a.href=u; a.download=p.name; a.style.display="none";
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(u); },4000);
+  }
+  $("dl").addEventListener("click",function(){ dlOne(photos[sel]); });
+  $("dlAll").addEventListener("click",function(){
+    var list=photos.filter(function(p){return p.blob;}), i=0;
+    (function next(){ if(i>=list.length) return; dlOne(list[i++]); setTimeout(next,600); })();
+  });
+  $("clearAll").addEventListener("click",function(){
+    if(photos.length&&!confirm("مسح كل الصور؟")) return;
+    photos.forEach(function(p){ if(p.url) URL.revokeObjectURL(p.url); });
+    photos=[]; sel=-1; $("big").removeAttribute("src"); refresh();
+  });
+  $("share").addEventListener("click",function(){
+    var files=photos.filter(function(p){return p.blob;}).map(function(p){return new File([p.blob],p.name,{type:"image/jpeg"});});
+    if(!files.length) return;
+    try{
+      if(navigator.canShare && navigator.canShare({files:files})){
+        navigator.share({files:files}).catch(function(){});
+        return;
+      }
+    }catch(e){}
+    msg.textContent="المشاركة مش متاحة هنا. استخدم زر تحميل.";
+  });
+
   function onPick(e){
-    var f=e.target.files&&e.target.files[0]; if(!f) return;
+    var fl=Array.prototype.slice.call(e.target.files||[]); if(!fl.length) return;
     msg.textContent="";
-    stamp=new Date();
-    var url=URL.createObjectURL(f), im=new Image();
-    im.onload=function(){ srcImg=im; render(); $("out").scrollIntoView({behavior:"smooth"}); e.target.value=""; };
-    im.onerror=function(){ msg.textContent="الصورة دي مش مقروءة، جرّب تصوّر تاني."; };
-    im.src=url;
+    var input=e.target;
+    fl.forEach(function(f){
+      var d=new Date(), pr;
+      if(window.createImageBitmap) pr=createImageBitmap(f);
+      else pr=new Promise(function(ok,no){ var im=new Image(); im.onload=function(){ok(im);}; im.onerror=no; im.src=URL.createObjectURL(f); });
+      pr.then(function(im){ addPhoto(im,d); $("out").scrollIntoView({behavior:"smooth"}); })
+        .catch(function(){ msg.textContent="الصورة دي مش مقروءة، جرّب تصوّر تاني."; });
+    });
+    input.value="";
   }
   $("cam").addEventListener("change",onPick);
   $("gallery").addEventListener("change",onPick);
@@ -254,7 +359,7 @@ ctx.fillText("DELT",startX,baseY);
   $("logoFile").addEventListener("change",function(e){
     var f=e.target.files&&e.target.files[0]; if(!f) return;
     var im=new Image(), u=URL.createObjectURL(f);
-im.onload=function(){
+    im.onload=function(){
       var m=500, k=Math.min(1,m/Math.max(im.width,im.height));
       var c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
       var g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height);
@@ -265,56 +370,72 @@ im.onload=function(){
   function saveLogo_(d){ setLogo(d); saveLogo(); }
   $("logoReset").addEventListener("click",function(){ setLogo(null); saveLogo(); });
 
-  $("share").addEventListener("click",function(){
-    if(!lastBlob) return;
-    var name="site-"+Date.now()+".jpg";
-    var file=new File([lastBlob],name,{type:"image/jpeg"});
-    try{
-      if(navigator.canShare && navigator.canShare({files:[file]})){
-        navigator.share({files:[file]}).catch(function(){});
-        return;
-      }
-    }catch(e){}
-    msg.textContent="المشاركة مش متاحة هنا. اضغط مطوّلًا على الصورة واختار حفظ.";
-  });
-
-  $("dl").addEventListener("click",function(){
-    if(!lastBlob) return;
-    var u=URL.createObjectURL(lastBlob), a=document.createElement("a");
-    a.href=u; a.download="site-"+Date.now()+".jpg"; a.style.display="none";
-    document.body.appendChild(a); a.click();
-    setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(u); },4000);
-  });
-
-  // Live camera
-  var stream=null, facing="environment";
-  function stopLive(){
+  // Live camera: stream stays open between shots, native-resolution stills
+  var stream=null, facing="environment", imgCap=null, shooting=false;
+  function stopStream(){
     if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
-    $("live").classList.remove("on");
+    imgCap=null;
   }
+  function stopLive(){ stopStream(); $("live").classList.remove("on"); if(photos.length) $("out").scrollIntoView(); }
   function startLive(){
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
       msg.textContent="المتصفح ده مش بيدعم الكاميرا المباشرة. افتح الصفحة من رابط HTTPS في Chrome.";return;
     }
-    if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
-    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}},audio:false})
+    stopStream();
+    var vc={facingMode:{ideal:facing},width:{ideal:4096},height:{ideal:3072}};
+    navigator.mediaDevices.getUserMedia({video:vc,audio:false})
+    .catch(function(err){
+      if(err&&(err.name==="OverconstrainedError"||err.name==="NotReadableError")) return navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing}},audio:false});
+      throw err;
+    })
     .then(function(st){
       stream=st; var v=$("vid"); v.srcObject=st; v.play().catch(function(){});
-      $("live").classList.add("on"); msg.textContent="";
+      try{ if(window.ImageCapture) imgCap=new ImageCapture(st.getVideoTracks()[0]); }catch(e){ imgCap=null; }
+      $("live").classList.add("on"); msg.textContent=""; refresh();
     }).catch(function(err){
       msg.textContent="الكاميرا مش متاحة ("+(err&&err.name?err.name:"خطأ")+"). اسمح بإذن الكاميرا من إعدادات المتصفح، أو استخدم زر اختيار صورة.";
     });
   }
+  function frameFallback(){
+    var v=$("vid"); if(!v.videoWidth) return Promise.reject();
+    var c=document.createElement("canvas"); c.width=v.videoWidth; c.height=v.videoHeight;
+    c.getContext("2d").drawImage(v,0,0);
+    return Promise.resolve(c);
+  }
+  function takeStill(){
+    if(imgCap&&imgCap.takePhoto){
+      return imgCap.getPhotoCapabilities().then(function(caps){
+        var o={}; if(caps&&caps.imageWidth&&caps.imageWidth.max){ o.imageWidth=caps.imageWidth.max; o.imageHeight=caps.imageHeight.max; }
+        return imgCap.takePhoto(o);
+      }).catch(function(){ return imgCap.takePhoto(); })
+      .then(function(blob){ return createImageBitmap(blob); })
+      .catch(frameFallback);
+    }
+    return frameFallback();
+  }
   $("liveBtn").addEventListener("click",startLive);
+  $("liveBtn2").addEventListener("click",startLive);
   $("liveClose").addEventListener("click",stopLive);
   $("liveFlip").addEventListener("click",function(){ facing=(facing==="environment")?"user":"environment"; startLive(); });
   $("liveShot").addEventListener("click",function(){
-    var v=$("vid"); if(!v.videoWidth) return;
-    var c=document.createElement("canvas"); c.width=v.videoWidth; c.height=v.videoHeight;
-    c.getContext("2d").drawImage(v,0,0);
-    stamp=new Date(); srcImg=c; stopLive(); render();
-    $("out").scrollIntoView({behavior:"smooth"});
+    if(shooting) return; shooting=true;
+    var d=new Date(), L=$("live"); L.classList.add("flash"); setTimeout(function(){L.classList.remove("flash");},120);
+    takeStill().then(function(src){ addPhoto(src,d); })
+      .catch(function(){ msg.textContent="تعذّر التقاط الصورة."; })
+      .then(function(){ shooting=false; });
   });
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden){ if($("live").classList.contains("on")) stopStream(); }
+    else if($("live").classList.contains("on")&&!stream) startLive();
+  });
+  // Skip the button when camera permission is already granted
+  try{
+    if(navigator.permissions&&navigator.permissions.query&&/[?&]cam=1/.test(location.search)===false&&localStorage.getItem("autoCam")==="1"){
+      navigator.permissions.query({name:"camera"}).then(function(r){ if(r.state==="granted") startLive(); }).catch(function(){});
+    }
+  }catch(e){}
+  $("liveBtn").addEventListener("click",function(){ try{localStorage.setItem("autoCam","1");}catch(e){} });
+  refresh();
 
   setLogo(logoData);
 })();
