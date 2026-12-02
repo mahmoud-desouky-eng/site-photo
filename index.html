@@ -276,12 +276,16 @@ ctx.fillText("DELT",startX,baseY);
           c.toBlob(function(b){
             c.width=c.height=1;
             if(!b){ toast("تعذّر إنشاء الصورة، جرّب مرة تانية."); var i=photos.indexOf(item); if(i>=0) photos.splice(i,1); }
-            else { item.blob=b; item.busy=false; }
+            else { item.blob=b; item.busy=false; autoSave(item); }
             refresh(); res();
           },"image/jpeg",QUALITY);
         },0);
       });
     });
+  }
+  var autoN=0;
+  function autoSave(p){
+    try{ dlOne(p); autoN++; if(autoN===2) toast("لو الموبايل سألك عن التنزيلات، اختار سماح"); }catch(e){ console.warn("auto save failed",e); }
   }
   function unsavedCount(){ return photos.filter(function(p){return !p.saved;}).length; }
   function refresh(bump){
@@ -337,22 +341,10 @@ ctx.fillText("DELT",startX,baseY);
     }catch(e){}
     return false;
   }
-  // Save photos. Inside the installed app (TWA) anchor downloads are ignored, so use the share sheet (one call, all files).
+  // Save photos: normal anchor downloads in every mode (browser and installed app). Share is only on the share button.
   function savePhotos(list){
     list=list.filter(function(p){return p&&p.blob;});
     if(!list.length) return;
-    if(isStandalone()){
-      var files=list.map(function(p){return new File([p.blob],p.name,{type:"image/jpeg"});}), ok=false;
-      try{ ok=!!(navigator.canShare&&navigator.share&&navigator.canShare({files:files})); }catch(e){ ok=false; }
-      if(ok){
-        try{
-          navigator.share({files:files,title:"صور الموقع"}).then(function(){ list.forEach(function(p){p.saved=true;}); }).catch(function(){});
-        }catch(e){}
-        return;
-      }
-      try{ window.open(URL.createObjectURL(list[0].blob),"_blank"); list[0].saved=true; }catch(e){}
-      return;
-    }
     var i=0;
     (function next(){ if(i>=list.length) return; dlOne(list[i++]); if(i<list.length) setTimeout(next,600); })();
   }
