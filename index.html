@@ -34,8 +34,8 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 .shot:active::after{transform:scale(.84);background:#ddd}
 .shot.pop::after{animation:pop .22s}
 @keyframes pop{0%{transform:scale(.78)}100%{transform:scale(1)}}
-.thumbwrap{position:relative;width:54px;height:54px}
-.thumb{width:54px;height:54px;border-radius:12px;border:2px solid #fff;background:#1d212a;object-fit:cover;display:block;cursor:pointer;transition:transform .2s}
+.thumbwrap{position:relative;width:60px;height:60px}
+.thumb{width:60px;height:60px;border-radius:12px;border:3px solid #fff;background:#1d212a;object-fit:cover;display:block;cursor:pointer;transition:transform .2s}
 .thumb.bump{animation:bump .28s}
 @keyframes bump{0%{transform:scale(1.25)}100%{transform:scale(1)}}
 .badge{position:absolute;top:-7px;right:-7px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--amber);color:#000;font-size:13px;font-weight:800;display:none;align-items:center;justify-content:center;pointer-events:none}
@@ -171,7 +171,7 @@ input[type=text]:focus{border-color:var(--amber)}
   function save(){ try{ localStorage.setItem("stampCfg",JSON.stringify(cfg)); }catch(e){} }
   function saveLogo(){ try{ if(logoData) localStorage.setItem("stampLogo",logoData); else localStorage.removeItem("stampLogo"); }catch(e){} }
   var toastT=0;
-  function toast(t){ var el=$("toast"); el.textContent=t; el.classList.add("on"); clearTimeout(toastT); toastT=setTimeout(function(){el.classList.remove("on");},2600); }
+  function toast(t){ var el=$("toast"); el.textContent=t; el.classList.add("on"); clearTimeout(toastT); toastT=setTimeout(function(){el.classList.remove("on");},4500); }
 
   load();
   document.querySelectorAll("input[data-k]").forEach(function(el){
@@ -264,13 +264,13 @@ ctx.fillText("DELT",startX,baseY);
   // The shot is queued instantly with a quick preview thumb; stamping + JPEG encoding run one at a time in the background.
   function addPhoto(src,date){
     var item={id:++seq,date:date,name:nameFor(date,seq),blob:null,thumb:"",busy:true,saved:false};
-    try{ item.thumb=thumbOf(src); }catch(e){}
+    try{ item.thumb=thumbOf(src); }catch(e){ console.warn("thumb failed",e); }
     photos.push(item); sel=photos.length-1; unsaved++; refresh(true);
     chain=chain.then(function(){
       return new Promise(function(res){
         setTimeout(function(){
           var c;
-          try{ c=stampCanvas(src,date); }catch(e){ toast("تعذّر معالجة الصورة."); var j=photos.indexOf(item); if(j>=0)photos.splice(j,1); refresh(); res(); return; }
+          try{ c=stampCanvas(src,date); }catch(e){ console.error("stamp failed"); toast("تعذّر معالجة الصورة."); var j=photos.indexOf(item); if(j>=0)photos.splice(j,1); refresh(); res(); return; }
           if(src.close) try{src.close();}catch(e){}
           item.thumb=thumbOf(c);
           c.toBlob(function(b){
@@ -308,10 +308,15 @@ ctx.fillText("DELT",startX,baseY);
     $("big").style.display=(cur&&cur.blob)?"block":"none";
     $("count").textContent=photos.length?("الصور ("+photos.length+")"):"الصور";
     var lp=$("lastp"), last=photos[photos.length-1];
-    if(last&&last.thumb){ lp.src=last.thumb; lp.style.visibility="visible"; } else lp.style.visibility="hidden";
+    if(last){ if(last.thumb) lp.src=last.thumb; lp.style.visibility="visible"; } else lp.style.visibility="hidden";
     if(bump){ lp.classList.remove("bump"); void lp.offsetWidth; lp.classList.add("bump"); }
     var b=$("badge"); b.textContent=photos.length; b.classList.toggle("on",photos.length>0);
-    var pl=$("pill"); pl.textContent="اتصوّر "+photos.length; pl.classList.toggle("on",photos.length>0);
+    setPill();
+  }
+  function setPill(){
+    var pl=$("pill");
+    if(pending>0){ pl.textContent="جاري التصوير…"; pl.classList.add("on"); }
+    else { pl.textContent="اتصوّر "+photos.length; pl.classList.toggle("on",photos.length>0); }
   }
 
   function dlOne(p){
@@ -398,8 +403,8 @@ ctx.fillText("DELT",startX,baseY);
   document.querySelectorAll("[data-close]").forEach(function(b){ b.addEventListener("click",function(){ if(guards>0) history.back(); else hideSheet(); }); });
 
   // ---- Live viewfinder: opens on launch, stream stays open, still photos at sensor max
-  var stream=null, facing="environment", imgCap=null, maxOpts=null, capsFor=null;
-  function stopStream(){ if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; } imgCap=null; maxOpts=null; }
+  var tpBad=false, stream=null, facing="environment", imgCap=null, maxOpts=null, capsFor=null;
+  function stopStream(){ tpBad=false; if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; } imgCap=null; maxOpts=null; }
   function showPerm(txt){ $("permTxt").textContent=txt; $("perm").classList.add("on"); }
   function startLive(){
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ showPerm("المتصفح ده مش بيدعم التصوير المباشر. افتح التطبيق من Chrome."); return; }
@@ -430,12 +435,20 @@ ctx.fillText("DELT",startX,baseY);
     c.getContext("2d").drawImage(v,0,0);
     return Promise.resolve(c);
   }
+  function withTimeout(p,ms){
+    return new Promise(function(res,rej){
+      var t=setTimeout(function(){ rej(new Error("timeout")); },ms);
+      p.then(function(v){ clearTimeout(t); res(v); },function(e){ clearTimeout(t); rej(e); });
+    });
+  }
+  // takePhoto can hang forever on some phones (Samsung high-megapixel sensors), so every step has a time limit and the video frame is the last resort.
   function takeStill(){
     var ic=imgCap;
-    if(ic&&ic.takePhoto){
-      return ic.takePhoto(maxOpts||{}).catch(function(){ return ic.takePhoto(); })
-        .then(function(blob){ return createImageBitmap(blob); })
-        .catch(frameFallback);
+    if(ic&&ic.takePhoto&&!tpBad){
+      return withTimeout(ic.takePhoto(maxOpts||{}),5000)
+        .catch(function(e){ console.warn("takePhoto(max) failed",e); return withTimeout(ic.takePhoto(),3000); })
+        .then(function(blob){ return withTimeout(createImageBitmap(blob),6000); })
+        .catch(function(e){ console.warn("takePhoto path failed, using video frame from now on",e); tpBad=true; return frameFallback(); });
     }
     return frameFallback();
   }
@@ -446,10 +459,10 @@ ctx.fillText("DELT",startX,baseY);
     L.classList.add("flash"); setTimeout(function(){L.classList.remove("flash");},110);
     s.classList.remove("pop"); void s.offsetWidth; s.classList.add("pop");
     if(navigator.vibrate) try{navigator.vibrate(12);}catch(e){}
-    pending++;
+    pending++; setPill();
     takeStill().then(function(src){ addPhoto(src,d); })
-      .catch(function(){ toast("تعذّر التقاط الصورة."); })
-      .then(function(){ pending--; });
+      .catch(function(e){ console.error("capture failed",e); toast("تعذّر التقاط الصورة ("+((e&&e.message)||(e&&e.name)||"خطأ")+")"); })
+      .then(function(){ pending--; setPill(); });
   });
   $("flip").addEventListener("click",function(){ facing=(facing==="environment")?"user":"environment"; startLive(); });
   $("permBtn").addEventListener("click",startLive);
