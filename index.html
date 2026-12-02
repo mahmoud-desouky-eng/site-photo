@@ -295,7 +295,7 @@ ctx.fillText("DELT",startX,baseY);
       im.addEventListener("click",function(){ sel=i; refresh(); });
       var n=document.createElement("span"); n.className="n"; n.textContent=(i+1);
       var ac=document.createElement("div"); ac.className="acts";
-      var b1=document.createElement("button"); b1.type="button"; b1.textContent="تحميل"; b1.addEventListener("click",function(){ dlOne(p); });
+      var b1=document.createElement("button"); b1.type="button"; b1.textContent="تحميل"; b1.addEventListener("click",function(){ savePhotos([p]); });
       var b2=document.createElement("button"); b2.type="button"; b2.textContent="حذف"; b2.addEventListener("click",function(){ var k=photos.indexOf(p); photos.splice(k,1); if(p.url) URL.revokeObjectURL(p.url); if(sel>=photos.length) sel=photos.length-1; refresh(); });
       ac.appendChild(b1); ac.appendChild(b2);
       d.appendChild(im); d.appendChild(n); d.appendChild(ac); g.appendChild(d);
@@ -321,11 +321,38 @@ ctx.fillText("DELT",startX,baseY);
     document.body.appendChild(a); a.click(); p.saved=true;
     setTimeout(function(){ document.body.removeChild(a); URL.revokeObjectURL(u); },4000);
   }
-  $("dl").addEventListener("click",function(){ dlOne(photos[sel]); });
-  $("dlAll").addEventListener("click",function(){
-    var list=photos.filter(function(p){return p.blob;}), i=0;
-    (function next(){ if(i>=list.length) return; dlOne(list[i++]); setTimeout(next,600); })();
-  });
+  function isStandalone(){
+    try{
+      if(navigator.standalone) return true;
+      if(window.matchMedia){
+        var m=["standalone","fullscreen","minimal-ui"];
+        for(var i=0;i<m.length;i++) if(window.matchMedia("(display-mode: "+m[i]+")").matches) return true;
+      }
+      if((document.referrer||"").indexOf("android-app://")===0) return true;
+    }catch(e){}
+    return false;
+  }
+  // Save photos. Inside the installed app (TWA) anchor downloads are ignored, so use the share sheet (one call, all files).
+  function savePhotos(list){
+    list=list.filter(function(p){return p&&p.blob;});
+    if(!list.length) return;
+    if(isStandalone()){
+      var files=list.map(function(p){return new File([p.blob],p.name,{type:"image/jpeg"});}), ok=false;
+      try{ ok=!!(navigator.canShare&&navigator.share&&navigator.canShare({files:files})); }catch(e){ ok=false; }
+      if(ok){
+        try{
+          navigator.share({files:files,title:"صور الموقع"}).then(function(){ list.forEach(function(p){p.saved=true;}); }).catch(function(){});
+        }catch(e){}
+        return;
+      }
+      try{ window.open(URL.createObjectURL(list[0].blob),"_blank"); list[0].saved=true; }catch(e){}
+      return;
+    }
+    var i=0;
+    (function next(){ if(i>=list.length) return; dlOne(list[i++]); if(i<list.length) setTimeout(next,600); })();
+  }
+  $("dl").addEventListener("click",function(){ savePhotos([photos[sel]]); });
+  $("dlAll").addEventListener("click",function(){ savePhotos(photos.slice()); });
   $("clearAll").addEventListener("click",function(){
     if(photos.length&&!confirm("مسح كل الصور؟")) return;
     photos.forEach(function(p){ if(p.url) URL.revokeObjectURL(p.url); });
